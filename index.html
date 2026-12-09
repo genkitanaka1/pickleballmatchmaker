@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pickleball Matchmaker</title>
+<meta name="claude:search" content="A random doubles matchmaker for pickleball open play with two courts and numbered players. Tap Next round to shuffle new teams, with fair sit-out rotation and fewer repeat partners. Enter player names and win, loss or tie for each game to build a points table. Looks like courtside scoreboards drawn as blue courts with a yellow ball accent. Also called a court rotation or round-robin generator.">
+<style>
+/* VOICE: brisk courtside, clear at a glance
+   IDEA: the clipboard board at the court gate showing who's on
+   PICTURE: two drawn courts with team numbers as big chips
+   COLOUR and TYPE: court blue, surround green, ball yellow; Barlow Condensed + Barlow
+   LAYOUT: courts first, sit-outs, controls, players, history */
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap');
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f2,#0d1512);--ink:light-dark(#0f1a14,#eef3ee);--mut:light-dark(#4f5d55,#9fb0a5);--court:#1d5fa6;--sur:light-dark(#2f7a52,#1f5a3c);--ball:#e6f53a;--card:light-dark(#fff,#16211c);--ln:light-dark(#d5ddd7,#2a3a32)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px);max-width:1240px;margin:auto}
+h1,h2{font-family:'Barlow Condensed',sans-serif;font-weight:800;line-height:1.05;margin:0}
+button{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(32px,6vw,48px)}
+.rd{color:var(--mut);font-weight:600}
+.courts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:18px}
+.ct{background:var(--sur);border-radius:16px;padding:14px;animation:in .35s ease}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.ct h2{color:#fff;font-size:22px;margin:0 0 10px}
+.cf{background:var(--court);border:3px solid #fff;border-radius:6px;display:grid;grid-template-rows:1fr auto 1fr;min-height:220px;position:relative}
+.cf::before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:2px solid #ffffff80}
+.side{display:flex;justify-content:center;align-items:center;gap:14px;position:relative;z-index:1;padding:14px}
+.net{height:6px;background:repeating-linear-gradient(90deg,#fff 0 6px,#ffffff60 6px 10px);position:relative;z-index:1}
+.chip{width:64px;height:64px;border-radius:50%;background:var(--ball);color:#13200f;display:grid;place-items:center;font:800 32px 'Barlow Condensed',sans-serif;box-shadow:0 4px 0 #0003}
+.pc{display:grid;justify-items:center;gap:4px}
+.nm{color:#fff;font-size:14px;font-weight:600;max-width:110px;text-align:center;overflow-wrap:anywhere;line-height:1.2}
+.res{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.res button{flex:1 1 0;padding:0 8px;font-size:14px;background:#ffffff1f;color:#fff;border-color:#ffffff55}
+.res button[aria-pressed=true]{background:var(--ball);color:#13200f;border-color:transparent}
+.sit .nm{color:var(--mut)}
+.sit{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sit .chip{width:44px;height:44px;font-size:22px;background:var(--card);color:var(--ink);border:2px dashed var(--mut);box-shadow:none}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.pri{background:var(--ball);color:#13200f;border-color:transparent;font-size:18px}
+</style>
+<section class="band">
+  <div class="top"><h1>Pickleball Matchmaker</h1><span class="rd" id="rd"></span></div>
+  <div class="courts" id="courts"></div>
+  <div class="sit" id="sit"></div>
+  <div class="ctl">
+    <button class="pri" id="next">Next round</button>
+    <button id="undo">Undo</button>
+    <button id="reset">Reset</button>
+  </div>
+</section>
+
+<style>
+.mf{display:grid;gap:12px;margin-top:10px;max-width:640px}
+.tm{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tm span{width:64px;font-weight:600}
+.mr{display:grid;gap:8px;padding:12px;border:1px solid var(--ln);border-radius:12px;background:var(--card)}
+.mr h3{margin:0;font:800 20px 'Barlow Condensed',sans-serif}
+#mrows{display:grid;gap:10px}
+.tm input{width:84px}
+.mf input,.mf select{font:16px Barlow,sans-serif;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--ink)}
+.mf label{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hist .x{min-height:32px;padding:0 10px;font-size:13px;margin-left:4px}
+.pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:8px;margin-top:10px}
+.pr{display:flex;gap:6px;align-items:center}
+.pr b{font:800 22px 'Barlow Condensed',sans-serif;width:34px;text-align:center;flex:none}
+.pr input{flex:1;font:16px Barlow,sans-serif;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--ink)}
+.pr button{flex:none;padding:0 10px;font-size:14px;width:86px}
+.pr button[aria-pressed=true]{background:var(--sur);color:#fff;border-color:transparent}
+.pr.off b,.pr.off input{opacity:.45}
+td.off{opacity:.5}
+.hist select{font:15px Barlow,sans-serif;min-height:36px;border-radius:8px;border:1px solid var(--ln);background:var(--card);color:var(--ink);margin:2px 4px 2px 0}
+.hist .m{display:block}
+.add{display:flex;gap:8px;margin-top:12px}
+.add input{font:16px Barlow,sans-serif;min-height:44px;width:120px;padding:0 12px;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:var(--ink)}
+h2.s{font-size:26px}
+.note{color:var(--mut);font-size:14px;margin:6px 0 0}
+.cc{display:flex;gap:8px;align-items:center;margin-top:12px}
+table{border-collapse:collapse;width:100%;margin-top:10px}
+td,th{padding:8px;border-bottom:1px solid var(--ln);text-align:right}
+td:first-child,th:first-child{text-align:left}
+.hist{margin-top:10px;font-size:15px}
+.hist li{margin-bottom:6px}
+</style>
+<section class="band">
+  <h2 class="s">Add matches manually</h2>
+  <p class="note">For games you set up yourself. One row per court; leave a court blank if it wasn't used. Players must already be in the list below.</p>
+  <form class="mf" id="mf">
+    <label>Add as <select id="mto"><option value="old">An old round (goes into history)</option><option value="new">A new round (becomes current)</option><option value="into">Extra matches in an existing round</option></select></label>
+    <label id="mposl">Round number <select id="mpos"></select></label>
+    <div id="mrows"></div>
+    <div><button type="submit" class="pri">Add round</button></div>
+  </form>
+  <p class="note" id="mmsg" role="status"></p>
+</section>
+
+<section class="band">
+  <h2 class="s">Players</h2>
+  <p class="note">Type a name beside each number. Tap Active to make a player inactive (or back). Inactive players keep their points but aren't picked. Changes apply from the next round. New players get priority to play.</p>
+  <div class="pl" id="pl"></div>
+  <form class="add" id="addf"><input id="addn" type="number" inputmode="numeric" min="0" placeholder="Number" aria-label="New player number"><button type="submit" class="pri">Add player</button></form>
+  <p class="note" id="msg" role="status"></p>
+  <div class="cc"><span>Courts</span><button id="cm" aria-label="Fewer courts">−</button><b id="cn">2</b><button id="cp" aria-label="More courts">+</button></div>
+  <h2 class="s" style="margin-top:24px">Standings</h2>
+  <p class="note">Win 2 points, tie 1, loss 0. Each player on the team gets the points.</p>
+  <div class="scroll"><table><thead><tr><th>Player</th><th>Pts</th><th>W-L-T</th><th>Played</th><th>Sat out</th></tr></thead><tbody id="st"></tbody></table></div>
+  <h2 class="s" style="margin-top:24px">History</h2>
+  <p class="note">Change any past result here.</p>
+  <ol class="hist" id="hist" reversed></ol>
+</section>
+
+<style>
+.ov{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:16px;z-index:10}
+.ov[hidden]{display:none}
+.dlg{background:var(--card);color:var(--ink);border-radius:16px;padding:22px;max-width:380px;width:100%;box-shadow:0 20px 50px #0006}
+.dlg h2{font-size:26px;margin-bottom:6px}
+.dlg p{margin:0 0 18px}
+.dlg .row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.danger{background:#c62828;color:#fff;border-color:transparent}
+.ct .del{margin-top:8px;width:100%;background:transparent;color:#fff;border-color:#ffffff55;font-size:14px}
+</style>
+<div class="ov" id="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt">
+  <h2 id="dt">Delete this match?</h2><p id="dm"></p>
+  <div class="row"><button id="dno">Cancel</button><button id="dyes" class="danger">Delete</button></div>
+</div></div>
+
+<script>
+{
+const ALL=[2,3,4,5,6,7,8,9,10,11,12];
+const FIRST={courts:[[[11,12],[5,9]],[[8,2],[4,3]]],sit:[7,6,10]};
+const $=id=>document.getElementById(id);
+let S;
+const fresh=()=>({players:[...ALL],nc:2,rounds:[FIRST]});
+try{S=JSON.parse(localStorage.getItem('pbm'))}catch(e){}
+if(!S||!S.rounds||!S.rounds.length)S=fresh();
+if(!S.players){S.players=S.active||[...ALL];delete S.active}
+if(!S.names)S.names={};
+if(!S.inactive)S.inactive=[];
+const on=p=>!S.inactive.includes(p);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const nm=p=>S.names[p]||'';
+const lab=p=>nm(p)?esc(nm(p)):String(p);
+const team=T=>T.map(lab).join(' & ');
+const save=()=>{try{localStorage.setItem('pbm',JSON.stringify(S))}catch(e){}};
+const key=(a,b)=>a<b?a+'-'+b:b+'-'+a;
+function stats(){
+  const g={},s={},part={},opp={},pt={},w={},l={},t={};
+  for(const p of S.players){g[p]=0;s[p]=0;pt[p]=0;w[p]=0;l[p]=0;t[p]=0}
+  const add=(o,p,n)=>o[p]=(o[p]||0)+n;
+  for(const r of S.rounds){
+    r.sit.forEach(p=>s[p]=(s[p]||0)+1);
+    r.courts.forEach(([A,B],c)=>{
+      const x=(r.res||[])[c];
+      if(x==='T')[...A,...B].forEach(p=>{add(pt,p,1);add(t,p,1)});
+      else if(x==='A'||x==='B'){const W=x==='A'?A:B,L=x==='A'?B:A;W.forEach(p=>{add(pt,p,2);add(w,p,1)});L.forEach(p=>add(l,p,1))}
+    });
+    for(const [A,B] of r.courts){
+      [...A,...B].forEach(p=>g[p]=(g[p]||0)+1);
+      part[key(...A)]=(part[key(...A)]||0)+1;part[key(...B)]=(part[key(...B)]||0)+1;
+      for(const a of A)for(const b of B)opp[key(a,b)]=(opp[key(a,b)]||0)+1;
+    }
+  }
+  return{g,s,part,opp,pt,w,l,t};
+}
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function next(){
+  const {g,s,part,opp}=stats();
+  const act=S.players.filter(on);
+  const nc=Math.min(S.nc,Math.floor(act.length/4));
+  if(!nc){$('msg').textContent='Need at least 4 players.';return}
+  // bench streak: consecutive most-recent rounds sat out; anyone not in the last round (newly added) counts as benched
+  const lastR=S.rounds[S.rounds.length-1];
+  const inLast=new Set([...lastR.sit,...lastR.courts.flat(2)]);
+  const streak=p=>{if(!inLast.has(p))return 1;let k=0;for(let i=S.rounds.length-1;i>=0&&S.rounds[i].sit.includes(p);i--)k++;return k};
+  const st={};act.forEach(p=>st[p]=streak(p));
+  // benched players always play first (longest streak first); then most total sit-outs, fewest games, random
+  const order=shuf(act).sort((a,b)=>(st[b]-st[a])||((s[b]||0)-(s[a]||0))||((g[a]||0)-(g[b]||0)));
+  const play=order.slice(0,nc*4),sit=order.slice(nc*4);
+  let best,bs=1e9;
+  for(let t=0;t<400;t++){
+    const p=shuf(play),cs=[];let sc=0;
+    for(let c=0;c<nc;c++){
+      const A=[p[c*4],p[c*4+1]],B=[p[c*4+2],p[c*4+3]];
+      sc+=10*((part[key(...A)]||0)+(part[key(...B)]||0));
+      for(const a of A)for(const b of B)sc+=opp[key(a,b)]||0;
+      cs.push([A,B]);
+    }
+    if(sc<bs){bs=sc;best=cs}
+  }
+  S.rounds.push({courts:best,sit:sit.sort((a,b)=>a-b)});
+  const twice=sit.filter(p=>lastR.sit.includes(p));
+  $('msg').textContent=twice.length?`Not enough spots: ${twice.join(', ')} sit out again.`:'';
+  save();render();
+}
+const chip=n=>`<div class="pc"><div class="chip">${esc(n)}</div>${nm(n)?`<span class="nm">${esc(nm(n))}</span>`:''}</div>`;
+function render(){renderMain();renderPlayers();if($('mrows').querySelectorAll('.mr').length!==S.nc)buildRows();syncPos()}
+function renderPlayers(){
+  $('pl').innerHTML=S.players.map(p=>`<div class="pr${on(p)?'':' off'}"><b>${esc(p)}</b><input data-n="${esc(p)}" value="${esc(nm(p))}" placeholder="Name" aria-label="Name for ${esc(p)}" maxlength="30"><button data-p="${esc(p)}" aria-pressed="${on(p)}" aria-label="${esc(p)} is ${on(p)?'active':'inactive'}, tap to change">${on(p)?'Active':'Inactive'}</button></div>`).join('');
+}
+function renderMain(){
+  const r=S.rounds[S.rounds.length-1];
+  $('rd').textContent='Round '+S.rounds.length;
+  const ri=S.rounds.length-1,res=r.res||[];
+  const rb=(c,v,txt)=>`<button data-r="${ri}" data-c="${c}" data-v="${v}" aria-pressed="${res[c]===v}">${txt}</button>`;
+  $('courts').innerHTML=r.courts.map(([A,B],i)=>`<div class="ct"><h2>Court ${i+1}</h2><div class="cf"><div class="side">${A.map(chip).join('')}</div><div class="net"></div><div class="side">${B.map(chip).join('')}</div></div><div class="res">${rb(i,'A',team(A)+' won')}${rb(i,'T','Tie')}${rb(i,'B',team(B)+' won')}</div><button class="del" data-rm="${ri}-${i}">Delete match</button></div>`).join('');
+  $('sit').innerHTML=r.sit.length?'<b>Sitting out</b>'+r.sit.map(chip).join(''):'<b>Everyone plays</b>';
+  $('cn').textContent=S.nc;
+  const {g,s,pt,w,l,t}=stats();
+  $('st').innerHTML=[...S.players].sort((a,b)=>(pt[b]-pt[a])||(w[b]-w[a])||(a-b)).map(p=>`<tr><td class="${on(p)?'':'off'}">${esc(p)}${nm(p)?' '+esc(nm(p)):''}${on(p)?'':' (inactive)'}</td><td><b>${pt[p]}</b></td><td>${w[p]}-${l[p]}-${t[p]}</td><td>${g[p]}</td><td>${s[p]}</td></tr>`).join('');
+  const sel=(i,c,A,B,v)=>`<select data-r="${i}" data-c="${c}" aria-label="Round ${i+1} court ${c+1} result"><option value="">No result</option><option value="A"${v==='A'?' selected':''}>${team(A)} won</option><option value="T"${v==='T'?' selected':''}>Tie</option><option value="B"${v==='B'?' selected':''}>${team(B)} won</option></select>`;
+  $('hist').innerHTML=S.rounds.map((r,i)=>`<li><b>Round ${i+1}</b>${r.courts.map(([A,B],c)=>`<span class="m">C${c+1}: ${team(A)} v ${team(B)} ${sel(i,c,A,B,(r.res||[])[c])}<button class="x" data-rm="${i}-${c}" aria-label="Delete round ${i+1} court ${c+1} match">Delete</button></span>`).join('')}${r.sit.length?`<span class="m">Out: ${r.sit.map(lab).join(', ')}</span>`:''}</li>`).reverse().join('');
+  $('undo').disabled=S.rounds.length<2;
+}
+$('next').onclick=next;
+$('undo').onclick=()=>{if(S.rounds.length>1){S.rounds.pop();save();render()}};
+let armed=false;
+$('reset').onclick=()=>{if(!armed){armed=true;$('reset').textContent='Tap again to reset';setTimeout(()=>{armed=false;$('reset').textContent='Reset'},3000);return}armed=false;S={...fresh(),names:S.names};save();$('reset').textContent='Reset';render()};
+const setRes=(i,c,v)=>{const r=S.rounds[i];if(!r)return;r.res=r.res||[];r.res[c]=v||null;save();renderMain()};
+$('courts').onclick=e=>{const d=e.target.closest('button[data-rm]');if(d)return askDel(d);const b=e.target.closest('button[data-v]');if(!b)return;const i=+b.dataset.r,c=+b.dataset.c,cur=(S.rounds[i].res||[])[c];setRes(i,c,cur===b.dataset.v?null:b.dataset.v)};
+const num=id=>`<input type="number" inputmode="numeric" min="0" data-m="${id}" aria-label="${id}" placeholder="#">`;
+function buildRows(){
+  const keep={};document.querySelectorAll('#mrows [data-m]').forEach(x=>keep[x.dataset.m]=x.value);
+  let out='';for(let c=1;c<=S.nc;c++)out+=`<div class="mr"><h3>Court ${c}</h3>
+    <div class="tm"><span>Team 1</span>${num(`c${c}a1`)}${num(`c${c}a2`)}</div>
+    <div class="tm"><span>Team 2</span>${num(`c${c}b1`)}${num(`c${c}b2`)}</div>
+    <label>Result <select data-m="c${c}r"><option value="">No result yet</option><option value="A">Team 1 won</option><option value="T">Tie</option><option value="B">Team 2 won</option></select></label></div>`;
+  $('mrows').innerHTML=out;
+  document.querySelectorAll('#mrows [data-m]').forEach(x=>{if(keep[x.dataset.m]!=null)x.value=keep[x.dataset.m]});
+}
+function syncPos(){
+  const to=$('mto').value,n=S.rounds.length,sel=$('mpos'),prev=sel.value;
+  $('mposl').hidden=to==='new';
+  // old: insert at position 1..n (n = just before the current round); into: rounds 1..n
+  const opts=to==='old'?[...Array(n)].map((_,i)=>[i+1,i+1<n?`Round ${i+1} (later rounds move up one)`:`Round ${n} (just before the current round)`])
+    :[...Array(n)].map((_,i)=>[i+1,`Round ${i+1}`+(i+1===n?' (current)':'')]);
+  sel.innerHTML=opts.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+  sel.value=opts.some(o=>String(o[0])===prev)?prev:String(n);
+}
+$('mto').onchange=syncPos;
+$('mf').onsubmit=e=>{e.preventDefault();
+  const say=t=>$('mmsg').textContent=t,g=id=>(document.querySelector(`#mrows [data-m="${id}"]`)||{}).value||'';
+  const ms=[];
+  for(let c=1;c<=S.nc;c++){
+    const v=['a1','a2','b1','b2'].map(k=>g(`c${c}${k}`).trim());
+    if(v.every(x=>x===''))continue;
+    if(v.some(x=>x===''||!Number.isInteger(Number(x))))return say(`Court ${c}: enter all four player numbers.`);
+    const ps=v.map(Number);ms.push({A:ps.slice(0,2),B:ps.slice(2),res:g(`c${c}r`)||null,ps});
+  }
+  if(!ms.length)return say('Enter at least one match.');
+  const all=ms.flatMap(m=>m.ps);
+  const dup=all.filter((p,i)=>all.indexOf(p)!==i);
+  if(dup.length)return say(`Each player can only appear once: ${[...new Set(dup)].join(', ')}.`);
+  const unk=all.filter(p=>!S.players.includes(p));
+  if(unk.length)return say(`Not in the player list: ${unk.join(', ')}. Add them first.`);
+  const to=$('mto').value,pos=+$('mpos').value||S.rounds.length;
+  let where;
+  if(to==='into'){
+    const r=S.rounds[pos-1],busy=all.filter(p=>r.courts.flat(2).includes(p));
+    if(busy.length)return say(`Already playing in round ${pos}: ${busy.join(', ')}.`);
+    r.res=r.res||[];for(const m of ms){r.courts.push([m.A,m.B]);r.res[r.courts.length-1]=m.res}
+    r.sit=r.sit.filter(p=>!all.includes(p));where=`round ${pos}`;
+  }else{
+    const nr={courts:ms.map(m=>[m.A,m.B]),res:ms.map(m=>m.res),sit:S.players.filter(p=>on(p)&&!all.includes(p)).sort((a,b)=>a-b)};
+    if(to==='new'){S.rounds.push(nr);where=`new round ${S.rounds.length}`}
+    else{S.rounds.splice(pos-1,0,nr);where=`round ${pos}`}
+  }
+  document.querySelectorAll('#mrows [data-m]').forEach(x=>x.value='');
+  say(`Added ${ms.length} match${ms.length>1?'es':''} as ${where}.`);
+  save();render()};
+let pend=null,lastFocus=null;
+const closeDlg=()=>{$('ov').hidden=true;pend=null;if(lastFocus&&lastFocus.isConnected)lastFocus.focus()};
+const askDel=b=>{const [i,c]=b.dataset.rm.split('-').map(Number),r=S.rounds[i];if(!r||!r.courts[c])return;
+  const [A,B]=r.courts[c];pend=[i,c];lastFocus=b;
+  $('dm').textContent=`Round ${i+1}, court ${c+1}: ${A.map(p=>nm(p)||p).join(' & ')} v ${B.map(p=>nm(p)||p).join(' & ')}. Any result and points for this match will be removed.`;
+  $('ov').hidden=false;$('dno').focus()};
+$('dno').onclick=closeDlg;
+$('ov').onclick=e=>{if(e.target===$('ov'))closeDlg()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeDlg()});
+$('dyes').onclick=()=>{if(!pend)return;const [i,c]=pend;delMatch(i,c);closeDlg()};
+$('hist').onclick=e=>{const b=e.target.closest('button[data-rm]');if(b)askDel(b)};
+function delMatch(i,c){const r=S.rounds[i];if(!r)return;
+  const [A,B]=r.courts[c];r.courts.splice(c,1);if(r.res)r.res.splice(c,1);
+  if(!r.courts.length){if(S.rounds.length>1)S.rounds.splice(i,1);else r.sit=[...new Set([...r.sit,...A,...B])].sort((a,b)=>a-b)}
+  else r.sit=[...new Set([...r.sit,...A,...B].filter(on))].sort((a,b)=>a-b);
+  save();render()}
+$('hist').onchange=e=>{const x=e.target.closest('select');if(x)setRes(+x.dataset.r,+x.dataset.c,x.value)};
+$('pl').oninput=e=>{const x=e.target.closest('input[data-n]');if(!x)return;const v=x.value.trim();if(v)S.names[x.dataset.n]=v;else delete S.names[x.dataset.n];save();renderMain()};
+$('pl').onclick=e=>{const b=e.target.closest('button[data-p]');if(!b)return;const p=+b.dataset.p;if(on(p)){S.inactive=[...S.inactive,p];$('msg').textContent=`${p} is now inactive and won't be picked.`}else{S.inactive=S.inactive.filter(x=>x!==p);$('msg').textContent=`${p} is active again and will play next round.`}save();render()};
+$('addf').onsubmit=e=>{e.preventDefault();const v=$('addn').value.trim();const p=Number(v);
+  if(v===''||!Number.isInteger(p)||p<0){$('msg').textContent='Enter a whole number.';return}
+  if(S.players.includes(p)){if(on(p)){$('msg').textContent=`${p} is already active.`;return}S.inactive=S.inactive.filter(x=>x!==p);$('addn').value='';$('msg').textContent=`${p} is active again and will play next round.`;save();render();return}
+  S.players=[...S.players,p].sort((a,b)=>a-b);$('addn').value='';$('msg').textContent=`Added ${p}. They'll play next round.`;save();render()};
+$('cm').onclick=()=>{if(S.nc>1){S.nc--;save();render()}};
+$('cp').onclick=()=>{if(S.nc<3){S.nc++;save();render()}};
+render();
+}
+</script>
+</body></html>
